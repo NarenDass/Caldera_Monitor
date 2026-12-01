@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # Cyber Attack Emulation & Centralized Log Monitoring Platform
 
 A full-stack red-teaming and blue-teaming platform integrating **MITRE ATT&CK**, **CALDERA C2**, and **Centralized Multi-Platform Log Monitoring** across containerized target hosts (Linux, Windows, macOS, and IoT).
@@ -84,3 +85,7 @@ npm run dev
 | `GET` | `/api/logs/files/content` | Read raw log file content from disk |
 | `GET` | `/api/logs/events` | Query structured log events with filters (`hostname`, `container`, `severity`, `techniqueId`, `path`) |
 | `GET` | `/api/logs/export` | Export filtered logs as downloadable JSON |
+=======
+# Caldera_Monitor
+used to monitor the victim machine logs and mitre caldera attack checklist
+>>>>>>> 1c2ad93eeba624f8fda35a4bf52ee3fa0a3b1d12
