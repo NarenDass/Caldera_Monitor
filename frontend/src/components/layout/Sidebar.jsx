@@ -1,5 +1,5 @@
 import { NavLink } from 'react-router-dom'
-import { Shield, FileText, Server } from 'lucide-react'
+import { Shield, FileText, Server, Database } from 'lucide-react'
 
 export default function Sidebar() {
   const linkClass = ({ isActive }) =>
@@ -14,7 +14,7 @@ export default function Sidebar() {
           <Shield className="text-cyan-400" size={20} />
           <span className="text-white font-semibold text-sm">ATT&amp;CK Platform</span>
         </div>
-        <p className="text-xs text-gray-500 mt-1">Emulation &amp; Monitoring</p>
+        <p className="text-xs text-gray-500 mt-1">Emulation &amp; Dataset Lab</p>
       </div>
       <nav className="p-3 flex flex-col gap-1 flex-1">
         <NavLink to="/tracker" className={linkClass}>
@@ -25,13 +25,17 @@ export default function Sidebar() {
           <FileText size={16} />
           Log Monitor
         </NavLink>
+        <NavLink to="/dataset" className={linkClass}>
+          <Database size={16} />
+          Dataset &amp; Attack Map
+        </NavLink>
         <NavLink to="/targets" className={linkClass}>
           <Server size={16} />
           Victim Config
         </NavLink>
       </nav>
       <div className="p-4 border-t border-gray-800 text-xs text-gray-600">
-        Research Lab v1.0
+        Research Lab v1.1
       </div>
     </aside>
   )

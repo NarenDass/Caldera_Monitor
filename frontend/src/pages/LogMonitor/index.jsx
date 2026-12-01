@@ -11,7 +11,9 @@ export default function LogMonitor() {
     hostname: '',
     container: '',
     severity: '',
+    label: '',
     techniqueId: '',
+    operationId: '',
     search: '',
   })
   const [liveStream, setLiveStream] = useState(false)

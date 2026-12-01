@@ -1,24 +1,40 @@
 const dgram = require('dgram');
 const fs = require('fs');
 const path = require('path');
-const Target = require('../models/Target');
-const LogEvent = require('../models/LogEvent');
 const { LOG_BASE } = require('../utils/pathGuard');
+const { ingestEvents, setIo } = require('./logIngestor');
 
 let server = null;
-let globalIo = null;
 
-function parseSeverity(line) {
-  const l = line.toLowerCase();
-  if (l.includes('crit') || l.includes('emerg') || l.includes('alert')) return 'critical';
-  if (l.includes('err ') || l.includes('.err') || l.includes('fail') || l.includes('error')) return 'error';
-  if (l.includes('warn')) return 'warning';
-  if (l.includes('debug')) return 'debug';
-  return 'info';
+function parseSyslogLine(raw) {
+  let cleanMsg = raw;
+  const priMatch = raw.match(/^<(\d{1,3})>(.*)/);
+  if (priMatch) {
+    cleanMsg = priMatch[2].trim();
+  }
+
+  // Extract optional ISO timestamp at the beginning of the syslog payload
+  let timestamp;
+  const isoMatch = cleanMsg.match(/^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?)\s+(.*)$/);
+  if (isoMatch) {
+    timestamp = isoMatch[1];
+    cleanMsg = isoMatch[2];
+  }
+
+  // Attempt best-effort extraction of pid/process from standard syslog tag `proc[1234]:`
+  let processName;
+  let pid;
+  const tagMatch = cleanMsg.match(/(?:^|\s)([a-zA-Z0-9_.\-/]+)\[(\d+)\]:/);
+  if (tagMatch) {
+    processName = tagMatch[1];
+    pid = Number(tagMatch[2]);
+  }
+
+  return { cleanMsg, timestamp, processName, pid };
 }
 
 function startSyslogListener(io, port = 1514) {
-  globalIo = io;
+  setIo(io);
   if (server) return server;
 
   server = dgram.createSocket('udp4');
@@ -33,54 +49,47 @@ function startSyslogListener(io, port = 1514) {
       if (!raw) return;
 
       const remoteIp = rinfo.address;
-      // Try to find matching target by IP or fallback
-      let target = await Target.findOne({
-        $or: [{ ip: remoteIp }, { hostname: remoteIp }]
+      const { cleanMsg, timestamp, processName, pid } = parseSyslogLine(raw);
+
+      // Support JSON syslog payloads too (e.g. from rsyslog/fluent-bit/winlogbeat)
+      let eventPayload;
+      if (cleanMsg.startsWith('{')) {
+        try {
+          eventPayload = JSON.parse(cleanMsg);
+        } catch {
+          eventPayload = null;
+        }
+      }
+
+      if (!eventPayload) {
+        eventPayload = {
+          timestamp,
+          processName,
+          pid,
+          category: cleanMsg.toLowerCase().includes('sudo') || cleanMsg.toLowerCase().includes('sshd') || cleanMsg.toLowerCase().includes('auth')
+            ? 'security'
+            : 'system',
+          source: `udp-syslog://${remoteIp}:${rinfo.port}`,
+          message: cleanMsg,
+          raw_log_reference: `syslog://${remoteIp}`,
+        };
+      }
+
+      await ingestEvents(eventPayload, {
+        remoteIp,
+        defaultSource: `udp-syslog://${remoteIp}:${rinfo.port}`,
+        skipDiskWrite: true,
       });
 
-      let hostname = target ? target.hostname : `host-${remoteIp.replace(/[^a-zA-Z0-9]/g, '_')}`;
-      let os = target ? target.os : 'Linux';
-      let group = target ? target.group : 'external';
-
-      // Parse syslog format: <134>Nov 25 10:15:00 myhost tag: msg
-      let cleanMsg = raw;
-      const priMatch = raw.match(/^<(\d{1,3})>(.*)/);
-      if (priMatch) {
-        cleanMsg = priMatch[2];
-      }
-
-      const event = {
-        timestamp: new Date(),
-        hostname,
-        container: target?.container || 'remote',
-        operating_system: os,
-        category: 'system',
-        severity: parseSeverity(cleanMsg),
-        source: `udp-syslog://${remoteIp}:${rinfo.port}`,
-        message: cleanMsg,
-        raw_log_reference: `syslog://${remoteIp}`,
-      };
-
-      await LogEvent.create(event).catch(() => {});
-
-      // Append to target syslog file on disk
+      // Keep human-readable syslog.log on disk for Raw Content view
       try {
-        const topDir = (os && os.toLowerCase().includes('win')) ? 'Windows' : 'Linux';
-        const folder = path.join(LOG_BASE, topDir, hostname, 'system');
+        const isWin = (eventPayload.operating_system || '').toLowerCase().includes('win');
+        const topDir = isWin ? 'Windows' : 'Linux';
+        const hostDir = eventPayload.hostname || `host-${remoteIp.replace(/[^a-zA-Z0-9]/g, '_')}`;
+        const folder = path.join(LOG_BASE, topDir, hostDir, 'system');
         fs.mkdirSync(folder, { recursive: true });
         fs.appendFileSync(path.join(folder, 'syslog.log'), `${new Date().toISOString()} ${cleanMsg}\n`);
-      } catch (e) {}
-
-      // Update target lastSeen
-      if (target) {
-        await Target.updateOne({ _id: target._id }, { $set: { lastSeen: new Date(), status: 'online' } });
-      }
-
-      // Emit live event
-      if (globalIo) {
-        globalIo.to(`logs-${hostname}`).emit('log-event', event);
-        globalIo.to('logs-all').emit('log-event', event);
-      }
+      } catch {}
     } catch (e) {
       console.warn('[syslogListener] Error handling packet:', e.message);
     }

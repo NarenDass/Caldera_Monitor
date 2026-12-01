@@ -4,11 +4,10 @@ const { validationResult } = require('express-validator');
 const { validateCreateOperation } = require('../middleware/validation');
 const calderaService = require('../services/calderaService');
 const { correlateOperation } = require('../services/attackCorrelator');
+const { invalidateSessionCache } = require('../services/logIngestor');
 const Operation = require('../models/Operation');
 const { v4: uuidv4 } = require('uuid');
 
-// Map group name to CALDERA group id
-// ubuntu/windows machines use CALDERA group 'red' by default
 function groupToCalderaGroup(group) {
   const mapping = {
     ubuntu: 'red',
@@ -19,9 +18,35 @@ function groupToCalderaGroup(group) {
   return mapping[group] || group;
 }
 
-// GET /api/operations
+// GET /api/operations (pass ?sync=true to import operations started directly in CALDERA UI)
 router.get('/', async (req, res) => {
   try {
+    if (req.query.sync === 'true') {
+      const calderaOps = await calderaService.getOperations();
+      if (Array.isArray(calderaOps)) {
+        for (const cOp of calderaOps) {
+          if (!cOp.id) continue;
+          await Operation.findOneAndUpdate(
+            { operationId: cOp.id },
+            {
+              $set: {
+                operationId: cOp.id,
+                name: cOp.name || cOp.id,
+                adversaryId: cOp.adversary?.adversary_id,
+                adversaryName: cOp.adversary?.name,
+                groups: cOp.group ? [cOp.group] : ['red'],
+                status: cOp.state || 'finished',
+                startTime: cOp.start ? new Date(cOp.start) : new Date(),
+                endTime: cOp.finish ? new Date(cOp.finish) : undefined,
+                calderaResponse: cOp,
+              },
+            },
+            { upsert: true }
+          );
+        }
+      }
+    }
+
     const ops = await Operation.find().sort({ createdAt: -1 });
     res.json({ count: ops.length, operations: ops });
   } catch (err) {
@@ -59,8 +84,9 @@ router.post('/', validateCreateOperation, async (req, res) => {
         operationId,
         name: opName,
         adversaryId,
+        adversaryName: calderaResponse.adversary?.name,
         groups: [group],
-        status: calderaResponse.error ? 'offline_queued' : 'running',
+        status: calderaResponse.error ? 'offline_queued' : (calderaResponse.state || 'running'),
         startTime: new Date(),
         techniques,
         calderaResponse,
@@ -68,6 +94,8 @@ router.post('/', validateCreateOperation, async (req, res) => {
 
       createdOperations.push(op);
     }
+
+    invalidateSessionCache();
 
     res.status(201).json({
       count: createdOperations.length,
@@ -103,6 +131,7 @@ router.get('/:id', async (req, res) => {
 router.post('/:id/correlate', async (req, res) => {
   try {
     const result = await correlateOperation(req.params.id);
+    invalidateSessionCache();
     res.json(result);
   } catch (err) {
     res.status(500).json({ error: err.message });

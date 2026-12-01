@@ -16,6 +16,7 @@ const { startStreaming } = require('./services/logStreamer');
 const { watchLogFiles, ingestExistingLogFiles, syncContainerSyslogs } = require('./services/logCollector');
 const { startSyslogListener } = require('./services/syslogListener');
 const { setIo } = require('./services/attackCorrelator');
+const { setIo: setIngestorIo } = require('./services/logIngestor');
 
 const agentsRouter = require('./routes/agents');
 const targetsRouter = require('./routes/targets');
@@ -24,6 +25,7 @@ const operationsRouter = require('./routes/operations');
 const logsRouter = require('./routes/logs');
 const evidenceRouter = require('./routes/evidence');
 const statsRouter = require('./routes/stats');
+const datasetRouter = require('./routes/dataset');
 
 const Technique = require('./models/Technique');
 const Target = require('./models/Target');
@@ -61,6 +63,7 @@ app.use('/api/operations', operationsRouter);
 app.use('/api/logs', logsRouter);
 app.use('/api/evidence', evidenceRouter);
 app.use('/api/stats', statsRouter);
+app.use('/api/dataset', datasetRouter);
 
 // 404
 app.use((req, res) => {
@@ -76,6 +79,7 @@ app.use((err, req, res, next) => {
 // Socket.IO
 socketHandler(io);
 setIo(io);
+setIngestorIo(io);
 
 // Seed techniques from JSON file
 async function seedTechniques() {

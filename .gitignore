@@ -8,3 +8,5 @@ frontend/dist/
 !logs/**/*.txt
 .env.local
 .vite-temp/
+backend/datasets/
+datasets/

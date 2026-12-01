@@ -166,8 +166,8 @@ export default function LogViewer({ selectedPath, filters, liveStream }) {
                 <thead className="sticky top-0 bg-[#111827] z-10">
                   <tr className="text-gray-500 border-b border-gray-700 text-left">
                     <th className="px-2 py-2 whitespace-nowrap">Timestamp</th>
+                    <th className="px-2 py-2">Label</th>
                     <th className="px-2 py-2">Hostname</th>
-                    <th className="px-2 py-2">Container</th>
                     <th className="px-2 py-2">OS</th>
                     <th className="px-2 py-2">Category</th>
                     <th className="px-2 py-2">Severity</th>

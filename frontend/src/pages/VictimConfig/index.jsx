@@ -639,7 +639,7 @@ export default function VictimConfig() {
       {/* MODAL 2: Setup One-Liner / Deployment Guide Modal */}
       {scriptModalData && (
         <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 z-50">
-          <div className="bg-[#111827] border border-gray-800 rounded-xl w-full max-w-2xl p-6 shadow-2xl space-y-4">
+          <div className="bg-[#111827] border border-gray-800 rounded-xl w-full max-w-3xl max-h-[85vh] overflow-y-auto p-6 shadow-2xl space-y-4">
             <div className="flex items-center justify-between border-b border-gray-800 pb-3">
               <div>
                 <div className="font-semibold text-white text-base flex items-center gap-2">
@@ -713,6 +713,44 @@ export default function VictimConfig() {
                   {scriptModalData.scripts.rsyslogConfig}
                 </pre>
               </div>
+
+              {/* Option 4: Structured Windows 11 Sysmon/EventLog Forwarder */}
+              {(!scriptModalData.target.os || scriptModalData.target.os.includes('Win')) && scriptModalData.scripts.windowsLogForwarder && (
+                <div>
+                  <div className="flex items-center justify-between text-gray-300 font-medium mb-1">
+                    <span>Option 4: Windows 11 Structured Log Forwarder (Sysmon + Security + PowerShell → HTTP Ingest)</span>
+                    <button
+                      onClick={() => copyToClipboard(scriptModalData.scripts.windowsLogForwarder, 'win-fwd')}
+                      className="flex items-center gap-1 text-cyan-400 hover:text-cyan-300"
+                    >
+                      {copiedKey === 'win-fwd' ? <Check size={13} /> : <Copy size={13} />}
+                      {copiedKey === 'win-fwd' ? 'Copied' : 'Copy'}
+                    </button>
+                  </div>
+                  <pre className="bg-[#0a0d14] border border-gray-800 p-3 rounded font-mono text-[11px] text-emerald-300 whitespace-pre-wrap max-h-48 overflow-y-auto select-all">
+                    {scriptModalData.scripts.windowsLogForwarder}
+                  </pre>
+                </div>
+              )}
+
+              {/* Option 5: Structured Ubuntu auditd/syslog Forwarder */}
+              {(!scriptModalData.target.os || scriptModalData.target.os.includes('Ubuntu')) && scriptModalData.scripts.ubuntuLogForwarder && (
+                <div>
+                  <div className="flex items-center justify-between text-gray-300 font-medium mb-1">
+                    <span>Option 5: Ubuntu Structured Log Forwarder (audit.log + auth.log + syslog → HTTP Ingest)</span>
+                    <button
+                      onClick={() => copyToClipboard(scriptModalData.scripts.ubuntuLogForwarder, 'ubu-fwd')}
+                      className="flex items-center gap-1 text-cyan-400 hover:text-cyan-300"
+                    >
+                      {copiedKey === 'ubu-fwd' ? <Check size={13} /> : <Copy size={13} />}
+                      {copiedKey === 'ubu-fwd' ? 'Copied' : 'Copy'}
+                    </button>
+                  </div>
+                  <pre className="bg-[#0a0d14] border border-gray-800 p-3 rounded font-mono text-[11px] text-emerald-300 whitespace-pre-wrap max-h-48 overflow-y-auto select-all">
+                    {scriptModalData.scripts.ubuntuLogForwarder}
+                  </pre>
+                </div>
+              )}
             </div>
 
             <div className="pt-3 border-t border-gray-800 flex justify-end">

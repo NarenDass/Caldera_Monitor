@@ -325,13 +325,114 @@ router.get('/:id/deploy-script', async (req, res) => {
     if (!target) return res.status(404).json({ error: 'Target not found' });
 
     const serverHost = req.headers.host ? req.headers.host.split(':')[0] : 'localhost';
-    const calderaUrl = process.env.CALDERA_URL || 'http://localhost:8888';
+    const backendPort = process.env.PORT || '3001';
+    const apiKey = process.env.BACKEND_API_KEY || 'platform_secret_key_2024';
+    const calderaUrl = process.env.CALDERA_URL || 'http://172.24.16.101:8888';
+    const ingestUrl = `http://${serverHost}:${backendPort}/api/logs/ingest`;
 
-    const ubuntuOneLiner = `curl -s -X POST -H "file:sandcat.go" -H "platform:linux" ${calderaUrl}/file/download -o /tmp/sandcat && chmod +x /tmp/sandcat && (echo "*.* @${serverHost}:1514" >> /etc/rsyslog.conf 2>/dev/null; /tmp/sandcat -server ${calderaUrl} -v &)`;
+    const ubuntuOneLiner = `curl -s -X POST -H "file:sandcat.go" -H "platform:linux" ${calderaUrl}/file/download -o /tmp/sandcat && chmod +x /tmp/sandcat && (echo "*.* @${serverHost}:1514" >> /etc/rsyslog.conf 2>/dev/null; /tmp/sandcat -server ${calderaUrl} -group red -v &)`;
 
-    const windowsOneLiner = `[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; $server="${calderaUrl}"; (New-Object System.Net.WebClient).DownloadFile("$server/file/download", "$env:TEMP\\sandcat.exe"); Start-Process "$env:TEMP\\sandcat.exe" -ArgumentList "-server $server -v" -WindowStyle Hidden`;
+    const windowsOneLiner = `[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; $server="${calderaUrl}"; (New-Object System.Net.WebClient).DownloadFile("$server/file/download", "$env:TEMP\\sandcat.exe"); Start-Process "$env:TEMP\\sandcat.exe" -ArgumentList "-server $server -group red -v" -WindowStyle Hidden`;
 
     const rsyslogConfig = `# Forward all syslogs to Centralized Attack Platform Receiver\n*.* @${serverHost}:1514`;
+
+    const windowsLogForwarder = `# Run in Administrator PowerShell on Windows 11 VM
+$IngestUrl = "${ingestUrl}"
+$ApiKey = "${apiKey}"
+$HostName = "${target.hostname}"
+$Since = (Get-Date).AddMinutes(-1)
+$Channels = @("Microsoft-Windows-Sysmon/Operational", "Security", "Microsoft-Windows-PowerShell/Operational")
+
+while ($true) {
+  $Batch = @()
+  $Now = Get-Date
+  foreach ($Ch in $Channels) {
+    try {
+      $Events = Get-WinEvent -FilterHashtable @{ LogName = $Ch; StartTime = $Since } -ErrorAction SilentlyContinue
+      foreach ($Ev in $Events) {
+        $Xml = [xml]$Ev.ToXml()
+        $Data = @{}; foreach ($d in $Xml.Event.EventData.Data) { if ($d.Name) { $Data[$d.Name] = $d.'#text' } }
+        $Batch += @{
+          timestamp = $Ev.TimeCreated.ToUniversalTime().ToString("o")
+          hostname = $HostName
+          operating_system = "Windows VM"
+          category = if ($Ch -match "Sysmon") { "process" } else { "security" }
+          source = $Ch
+          eventId = [string]$Ev.Id
+          pid = if ($Data["ProcessId"]) { [int]$Data["ProcessId"] } elseif ($Data["NewProcessId"]) { [int]$Data["NewProcessId"] } else { $null }
+          ppid = if ($Data["ParentProcessId"]) { [int]$Data["ParentProcessId"] } else { $null }
+          processName = if ($Data["Image"]) { $Data["Image"] } else { $Data["NewProcessName"] }
+          parentProcessName = if ($Data["ParentImage"]) { $Data["ParentImage"] } else { $Data["ParentProcessName"] }
+          processGuid = $Data["ProcessGuid"]
+          parentProcessGuid = $Data["ParentProcessGuid"]
+          commandLine = if ($Data["CommandLine"]) { $Data["CommandLine"] } else { $Data["ScriptBlockText"] }
+          user = if ($Data["User"]) { $Data["User"] } else { $Data["SubjectUserName"] }
+          message = ($Ev.Message -replace "\s+", " ").Trim()
+        }
+      }
+    } catch {}
+  }
+  $Since = $Now
+  if ($Batch.Count -gt 0) {
+    try {
+      Invoke-RestMethod -Uri $IngestUrl -Method Post -Headers @{ "X-API-Key" = $ApiKey } -ContentType "application/json" -Body (ConvertTo-Json -InputObject @{ events = $Batch } -Depth 5) | Out-Null
+    } catch {}
+  }
+  Start-Sleep -Seconds 3
+}`;
+
+    const ubuntuLogForwarder = `# Run with sudo on Ubuntu VM (requires python3)
+python3 - << 'EOF'
+import json, os, re, time, urllib.request
+from datetime import datetime, timezone
+
+INGEST_URL = "${ingestUrl}"
+API_KEY = "${apiKey}"
+HOSTNAME = "${target.hostname}"
+FILES = [
+    ("/var/log/audit/audit.log", "process"),
+    ("/var/log/auth.log", "security"),
+    ("/var/log/syslog", "system"),
+]
+offsets = {p: os.path.getsize(p) if os.path.exists(p) else 0 for p, _ in FILES}
+
+def parse_line(line, cat, src):
+    evt = {
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "hostname": HOSTNAME,
+        "operating_system": "Ubuntu VM",
+        "category": cat,
+        "source": src,
+        "message": line.strip(),
+    }
+    m_pid = re.search(r"\\bpid=(\\d+)", line) or re.search(r"\\[(\\d+)\\]:", line)
+    m_ppid = re.search(r"\\bppid=(\\d+)", line)
+    m_exe = re.search(r'\\bexe="([^"]+)"', line)
+    m_cmd = re.search(r'\\bCMD=([^\\n]+)', line)
+    if m_pid: evt["pid"] = int(m_pid.group(1))
+    if m_ppid: evt["ppid"] = int(m_ppid.group(1))
+    if m_exe: evt["processName"] = m_exe.group(1)
+    if m_cmd: evt["commandLine"] = m_cmd.group(1).strip()
+    return evt
+
+while True:
+    batch = []
+    for path, cat in FILES:
+        if not os.path.exists(path): continue
+        size = os.path.getsize(path)
+        if size < offsets[path]: offsets[path] = 0
+        if size > offsets[path]:
+            with open(path, "r", errors="replace") as f:
+                f.seek(offsets[path])
+                for line in f:
+                    if line.strip(): batch.append(parse_line(line, cat, path))
+                offsets[path] = f.tell()
+    if batch:
+        req = urllib.request.Request(INGEST_URL, data=json.dumps({"events": batch}).encode(), headers={"Content-Type": "application/json", "X-API-Key": API_KEY}, method="POST")
+        try: urllib.request.urlopen(req, timeout=5).read()
+        except Exception: pass
+    time.sleep(2)
+EOF`;
 
     res.json({
       target: {
@@ -342,6 +443,8 @@ router.get('/:id/deploy-script', async (req, res) => {
         ubuntuOneLiner,
         windowsOneLiner,
         rsyslogConfig,
+        windowsLogForwarder,
+        ubuntuLogForwarder,
       },
     });
   } catch (err) {
