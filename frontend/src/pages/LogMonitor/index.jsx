@@ -19,19 +19,26 @@ export default function LogMonitor() {
   const [liveStream, setLiveStream] = useState(false)
   const { connected } = useSocket()
 
-  const handleSelectPath = (path, _node) => {
+  const handleSelectPath = (path, node) => {
     setSelectedPath(path)
     if (!path) return
     const p = path.replace(/\\/g, '/')
     const techMatch = p.match(/T\d{4}(\.\d{3})?/i)
     const techId = techMatch ? techMatch[0].toUpperCase() : ''
 
-    if (p.toLowerCase().includes('ubuntu')) {
-      setFilters(f => ({ ...f, container: '', hostname: 'ubuntu', techniqueId: techId || f.techniqueId }))
-    } else if (p.toLowerCase().includes('windows') || p.toLowerCase().includes('win11')) {
-      setFilters(f => ({ ...f, container: '', hostname: 'Windows11', techniqueId: techId || f.techniqueId }))
+    if (node?.name === 'logs') {
+      setFilters(f => ({ ...f, container: '', hostname: '', techniqueId: '' }))
+      return
+    }
+
+    if (p.toLowerCase().includes('/linux/') || p.toLowerCase().includes('/ubuntu')) {
+      const match = p.match(/\/Linux\/([^/]+)/i)
+      setFilters(f => ({ ...f, container: '', hostname: match?.[1] || 'ubuntu', techniqueId: techId }))
+    } else if (p.toLowerCase().includes('/windows/') || p.toLowerCase().includes('win11')) {
+      const match = p.match(/\/Windows\/([^/]+)/i)
+      setFilters(f => ({ ...f, container: '', hostname: match?.[1] || 'Windows11', techniqueId: techId }))
     } else if (p.includes('attack-evidence')) {
-      setFilters(f => ({ ...f, container: '', hostname: '', techniqueId: techId || f.techniqueId }))
+      setFilters(f => ({ ...f, container: '', hostname: '', techniqueId: techId }))
     }
   }
 

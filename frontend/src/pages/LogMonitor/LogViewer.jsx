@@ -4,7 +4,7 @@ import { useSocket } from '../../hooks/useSocket'
 import { getLogContent, exportLogs } from '../../api/logs'
 import LogEventRow from './LogEventRow'
 import LoadingSpinner from '../../components/shared/LoadingSpinner'
-import { Download, ChevronLeft, ChevronRight, FileCode, List } from 'lucide-react'
+import { Download, ChevronLeft, ChevronRight, FileCode, List, RefreshCw } from 'lucide-react'
 
 const PAGE_SIZE = 100
 
@@ -19,10 +19,10 @@ export default function LogViewer({ selectedPath, filters, liveStream }) {
   const { subscribe, on } = useSocket()
 
   const queryFilters = { ...filters, path: selectedPath, limit: PAGE_SIZE, skip: page * PAGE_SIZE }
-  const { events, loading, error, total } = useLogs(queryFilters)
+  const { events, loading, error, total, refetch } = useLogs(queryFilters)
 
   // Auto switch to raw view if a log file is selected
-  const isFile = Boolean(selectedPath && (selectedPath.endsWith('.log') || selectedPath.endsWith('.txt') || selectedPath.endsWith('.json')))
+  const isFile = Boolean(selectedPath && /\.(log|txt|json|jsonl)$/i.test(selectedPath))
 
   // Reset page on filter change
   useEffect(() => { setPage(0) }, [JSON.stringify(filters), selectedPath])
@@ -120,6 +120,9 @@ export default function LogViewer({ selectedPath, filters, liveStream }) {
               </button>
             </div>
           )}
+          <button onClick={refetch} className="flex items-center gap-1 text-xs text-gray-400 hover:text-gray-200 px-2 py-1 bg-gray-800 rounded" title="Refresh events">
+            <RefreshCw size={11} className={loading ? 'animate-spin' : ''} /> Refresh
+          </button>
           {(selectedPath || displayEvents.length > 0) && (
             <button onClick={handleDownload} className="flex items-center gap-1 text-xs text-gray-400 hover:text-gray-200 px-2 py-1 bg-gray-800 rounded">
               <Download size={11} /> {isFile ? 'Download File' : 'Export JSON'}

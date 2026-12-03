@@ -1,12 +1,32 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import SearchInput from '../../components/shared/SearchInput'
 import FilterDropdown from '../../components/shared/FilterDropdown'
 import { Download, Radio } from 'lucide-react'
 import { exportLogs } from '../../api/logs'
+import { getTargets } from '../../api/targets'
 
 export default function LogFilters({ filters, onChange, liveStream, onToggleStream }) {
   const [exportFormat, setExportFormat] = useState('jsonl')
+  const [hostOptions, setHostOptions] = useState([
+    { value: '', label: 'All Target Hosts' },
+    { value: 'ubuntu', label: 'ubuntu (Ubuntu VM)' },
+    { value: 'Windows11', label: 'Windows11 (Windows 11 VM)' },
+  ])
   const set = (key, val) => onChange({ ...filters, [key]: val })
+
+  useEffect(() => {
+    getTargets()
+      .then((res) => {
+        const targets = res.data?.targets || []
+        if (targets.length > 0) {
+          setHostOptions([
+            { value: '', label: 'All Target Hosts' },
+            ...targets.map((t) => ({ value: t.hostname, label: `${t.hostname} (${t.os})` })),
+          ])
+        }
+      })
+      .catch(() => {})
+  }, [])
 
   const handleExport = async () => {
     try {
@@ -27,11 +47,7 @@ export default function LogFilters({ filters, onChange, liveStream, onToggleStre
       <SearchInput placeholder="Search logs / cmdline..." value={filters.search} onChange={v => set('search', v)} />
 
       <FilterDropdown label="Target Host" value={filters.hostname} onChange={v => set('hostname', v)}
-        options={[
-          { value: '', label: 'All Target Hosts' },
-          { value: 'ubuntu', label: 'ubuntu (Ubuntu VM)' },
-          { value: 'Windows11', label: 'Windows11 (Windows 11 VM)' },
-        ]} />
+        options={hostOptions} />
 
       <FilterDropdown label="Label" value={filters.label || ''} onChange={v => set('label', v)}
         options={[

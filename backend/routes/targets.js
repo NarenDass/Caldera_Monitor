@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const net = require('net');
+const os = require('os');
 const Target = require('../models/Target');
 const Technique = require('../models/Technique');
 const LogEvent = require('../models/LogEvent');
@@ -318,13 +319,33 @@ router.post('/:id/sync-logs', async (req, res) => {
   }
 });
 
+function getLanIpv4() {
+  const nets = os.networkInterfaces();
+  const preferred = [];
+  const fallback = [];
+  for (const name of Object.keys(nets)) {
+    for (const netInfo of (nets[name] || [])) {
+      if (netInfo.family === 'IPv4' && !netInfo.internal) {
+        if (/^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(netInfo.address)) {
+          preferred.push(netInfo.address);
+        } else {
+          fallback.push(netInfo.address);
+        }
+      }
+    }
+  }
+  return preferred[0] || fallback[0] || 'localhost';
+}
+
 // GET /api/targets/:id/deploy-script - Get copy-paste deployment one-liners
 router.get('/:id/deploy-script', async (req, res) => {
   try {
     const target = await Target.findById(req.params.id);
     if (!target) return res.status(404).json({ error: 'Target not found' });
 
-    const serverHost = req.headers.host ? req.headers.host.split(':')[0] : 'localhost';
+    const reqHost = req.headers.host ? req.headers.host.split(':')[0] : 'localhost';
+    const isLoopback = !reqHost || reqHost === 'localhost' || reqHost === '127.0.0.1';
+    const serverHost = process.env.PUBLIC_HOST || (isLoopback ? getLanIpv4() : reqHost);
     const backendPort = process.env.PORT || '3001';
     const apiKey = process.env.BACKEND_API_KEY || 'platform_secret_key_2024';
     const calderaUrl = process.env.CALDERA_URL || 'http://172.24.16.101:8888';
@@ -376,7 +397,10 @@ while ($true) {
   if ($Batch.Count -gt 0) {
     try {
       Invoke-RestMethod -Uri $IngestUrl -Method Post -Headers @{ "X-API-Key" = $ApiKey } -ContentType "application/json" -Body (ConvertTo-Json -InputObject @{ events = $Batch } -Depth 5) | Out-Null
-    } catch {}
+      Write-Host "[+] Sent $($Batch.Count) event(s) to $IngestUrl" -ForegroundColor Green
+    } catch {
+      Write-Host "[-] Failed to send logs to ${IngestUrl}: $($_.Exception.Message)" -ForegroundColor Red
+    }
   }
   Start-Sleep -Seconds 3
 }`;
@@ -429,8 +453,11 @@ while True:
                 offsets[path] = f.tell()
     if batch:
         req = urllib.request.Request(INGEST_URL, data=json.dumps({"events": batch}).encode(), headers={"Content-Type": "application/json", "X-API-Key": API_KEY}, method="POST")
-        try: urllib.request.urlopen(req, timeout=5).read()
-        except Exception: pass
+        try:
+            urllib.request.urlopen(req, timeout=5).read()
+            print(f"[+] Sent {len(batch)} event(s) to {INGEST_URL}")
+        except Exception as exc:
+            print(f"[-] Failed to send logs to {INGEST_URL}: {exc}")
     time.sleep(2)
 EOF`;
 

@@ -12,6 +12,18 @@ function setIo(io) {
   globalIo = io;
 }
 
+function parseCalderaDate(val, fallback = null) {
+  if (!val) return fallback;
+  if (val instanceof Date) return val;
+  const s = String(val).trim();
+  // CALDERA often returns naive UTC strings like "2026-12-03T10:30:00" or "2026-12-03 10:30:00"
+  if (/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d+)?$/.test(s)) {
+    return new Date(`${s.replace(' ', 'T')}Z`);
+  }
+  const d = new Date(s);
+  return Number.isNaN(d.getTime()) ? fallback : d;
+}
+
 function mapResult(status) {
   if (status === 0) return 'success';
   if (status === 1) return 'failure';
@@ -110,8 +122,8 @@ async function correlateOperation(operationId) {
   }
 
   // Ensure Operation record exists in MongoDB
-  const opStart = calderaOp?.start ? new Date(calderaOp.start) : (dbOp?.startTime || new Date(Date.now() - 15 * 60 * 1000));
-  const opEnd = calderaOp?.finish ? new Date(calderaOp.finish) : new Date();
+  const opStart = parseCalderaDate(calderaOp?.start, dbOp?.startTime || new Date(Date.now() - 15 * 60 * 1000));
+  const opEnd = parseCalderaDate(calderaOp?.finish, new Date());
 
   if (!dbOp && calderaOp && !calderaOp.error) {
     await Operation.create({
@@ -122,13 +134,13 @@ async function correlateOperation(operationId) {
       groups: [calderaOp.group || 'red'],
       status: calderaOp.state || 'finished',
       startTime: opStart,
-      endTime: calderaOp.finish ? new Date(calderaOp.finish) : undefined,
+      endTime: calderaOp.finish ? parseCalderaDate(calderaOp.finish) : undefined,
       calderaResponse: calderaOp,
     });
   } else if (dbOp && calderaOp && !calderaOp.error) {
     dbOp.status = calderaOp.state || dbOp.status;
     dbOp.adversaryName = calderaOp.adversary?.name || dbOp.adversaryName;
-    if (calderaOp.finish) dbOp.endTime = new Date(calderaOp.finish);
+    if (calderaOp.finish) dbOp.endTime = parseCalderaDate(calderaOp.finish);
     await dbOp.save();
   }
 
@@ -152,8 +164,8 @@ async function correlateOperation(operationId) {
     const resultStatus = mapResult(link.status);
     const linkId = link.id || link.unique || `${abilityId}-${paw}`;
 
-    const linkStart = link.collect ? new Date(link.collect) : (link.decide ? new Date(link.decide) : opStart);
-    const linkEnd = link.finish ? new Date(link.finish) : (link.collect ? new Date(new Date(link.collect).getTime() + 15000) : opEnd);
+    const linkStart = parseCalderaDate(link.collect || link.decide, opStart);
+    const linkEnd = parseCalderaDate(link.finish, link.collect ? new Date(linkStart.getTime() + 15000) : opEnd);
 
     parsedLinks.push({
       linkId,
@@ -244,16 +256,17 @@ async function correlateOperation(operationId) {
   }
 
   // Attribute VM logs in the operation window via process tree + command matching
-  const windowStart = new Date(opStart.getTime() - 5000);
-  const windowEnd = new Date(opEnd.getTime() + 15000);
+  const windowStart = new Date(opStart.getTime() - 15000);
+  const windowEnd = new Date(opEnd.getTime() + 30000);
   const candidateHosts = Array.from(hostnamesInOp);
+  const hostRegexes = candidateHosts.map((h) => new RegExp(`^${String(h).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i'));
 
   const logQuery = {
     $or: [
       { operationId },
       {
         timestamp: { $gte: windowStart, $lte: windowEnd },
-        ...(candidateHosts.length > 0 ? { hostname: { $in: candidateHosts } } : {}),
+        ...(hostRegexes.length > 0 ? { hostname: { $in: hostRegexes } } : {}),
         label: { $ne: 'normal' },
       },
     ],
@@ -263,7 +276,8 @@ async function correlateOperation(operationId) {
   const attributedEventIds = new Map(); // event _id -> linkMeta
 
   for (const linkMeta of parsedLinks) {
-    const hostEvents = candidateLogs.filter((e) => e.hostname === linkMeta.hostname);
+    const linkHostLower = String(linkMeta.hostname || '').toLowerCase();
+    const hostEvents = candidateLogs.filter((e) => String(e.hostname || '').toLowerCase() === linkHostLower);
     const attackPids = new Set();
     const attackGuids = new Set();
 

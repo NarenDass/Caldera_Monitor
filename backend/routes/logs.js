@@ -30,13 +30,14 @@ function escapeRegex(str) {
 function buildEventFilter(query) {
   const {
     hostname, container, severity, techniqueId, tactic,
-    label, operationId, sessionId,
+    label, operationId, sessionId, category,
     search, startTime, endTime, path: filterPath, source,
   } = query;
 
   const filter = {};
-  if (hostname) filter.hostname = hostname;
+  if (hostname) filter.hostname = { $regex: `^${escapeRegex(hostname)}$`, $options: 'i' };
   if (container) filter.container = container;
+  if (category) filter.category = category;
   if (severity) filter.severity = severity;
   if (techniqueId) filter.techniqueId = String(techniqueId).toUpperCase();
   if (tactic) filter.tactic = tactic;
@@ -52,17 +53,24 @@ function buildEventFilter(query) {
   if (source) {
     filter.source = { $regex: escapeRegex(source), $options: 'i' };
   } else if (filterPath) {
+    // Only filter by file path when selecting a specific .log/.txt file; folders filter via hostname/category
     const normalized = filterPath.replace(/\\/g, '/');
-    const baseName = path.basename(filterPath);
-    const pathOr = [
-      { source: { $regex: escapeRegex(normalized), $options: 'i' } },
-      { raw_log_reference: { $regex: escapeRegex(baseName), $options: 'i' } },
-    ];
-    if (filter.$or) {
-      filter.$and = [{ $or: filter.$or }, { $or: pathOr }];
-      delete filter.$or;
-    } else {
-      filter.$or = pathOr;
+    const rel = path.relative(path.resolve(LOG_BASE), path.resolve(filterPath)).replace(/\\/g, '/');
+    const parts = rel.split('/').filter((p) => p && p !== '.');
+    if (/\.(log|txt|jsonl|json)$/i.test(normalized)) {
+      if (parts.length >= 2 && !filter.hostname) {
+        filter.hostname = { $regex: `^${escapeRegex(parts[1])}$`, $options: 'i' };
+      }
+      if (parts.length >= 3 && !filter.category && ['system', 'security', 'process', 'network', 'application', 'attack-evidence'].includes(parts[2])) {
+        filter.category = parts[2];
+      }
+    } else if (parts.length > 0) {
+      if (parts.length >= 2 && !filter.hostname) {
+        filter.hostname = { $regex: `^${escapeRegex(parts[1])}$`, $options: 'i' };
+      }
+      if (parts.length >= 3 && !filter.category && ['system', 'security', 'process', 'network', 'application', 'attack-evidence'].includes(parts[2])) {
+        filter.category = parts[2];
+      }
     }
   }
 
