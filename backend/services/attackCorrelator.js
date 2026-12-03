@@ -189,7 +189,7 @@ async function correlateOperation(operationId) {
     );
 
     const mappedStatus = resultStatus === 'success' ? 'successful' : resultStatus === 'failure' ? 'failed' : 'running';
-    const updatedTech = await Technique.updateOne(
+    const updatedTech = await Technique.updateMany(
       { techniqueId, 'targets.hostname': hostname },
       {
         $set: {
@@ -203,8 +203,8 @@ async function correlateOperation(operationId) {
     );
 
     if (updatedTech.matchedCount === 0) {
-      await Technique.updateOne(
-        { techniqueId },
+      await Technique.updateMany(
+        { techniqueId, 'targets.hostname': { $ne: hostname } },
         {
           $push: {
             targets: {

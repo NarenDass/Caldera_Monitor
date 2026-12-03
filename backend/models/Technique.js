@@ -22,14 +22,17 @@ const subTechniqueSchema = new mongoose.Schema({
 }, { _id: false });
 
 const techniqueSchema = new mongoose.Schema({
-  techniqueId: { type: String, unique: true, index: true },
+  techniqueId: { type: String, index: true },
   tacticId: { type: String, index: true },
   tacticName: String,
+  matrixOrder: { type: Number, default: 0, index: true },
   name: String,
   description: String,
   platforms: [String],
   subTechniques: [subTechniqueSchema],
   targets: [targetStatusSchema],
 }, { timestamps: true });
+
+techniqueSchema.index({ tacticId: 1, techniqueId: 1 }, { unique: true });
 
 module.exports = mongoose.model('Technique', techniqueSchema);

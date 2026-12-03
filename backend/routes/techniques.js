@@ -25,13 +25,13 @@ router.get('/', async (req, res) => {
       filter['targets.hostname'] = hostname;
     }
 
-    const techniques = await Technique.find(filter).sort({ name: 1, techniqueId: 1 });
+    const techniques = await Technique.find(filter).sort({ matrixOrder: 1, name: 1 });
     techniques.sort((a, b) => {
       const diff = getTacticRank(a.tacticId) - getTacticRank(b.tacticId);
       if (diff !== 0) return diff;
-      const nameDiff = String(a.name || '').localeCompare(String(b.name || ''));
-      if (nameDiff !== 0) return nameDiff;
-      return String(a.techniqueId).localeCompare(String(b.techniqueId));
+      const orderDiff = (a.matrixOrder ?? 9999) - (b.matrixOrder ?? 9999);
+      if (orderDiff !== 0) return orderDiff;
+      return String(a.name || '').localeCompare(String(b.name || ''));
     });
     res.json({ count: techniques.length, techniques });
   } catch (err) {
@@ -42,7 +42,9 @@ router.get('/', async (req, res) => {
 // GET /api/techniques/:id
 router.get('/:id', async (req, res) => {
   try {
-    const technique = await Technique.findOne({ techniqueId: req.params.id });
+    const query = { techniqueId: req.params.id };
+    if (req.query.tacticId) query.tacticId = req.query.tacticId;
+    const technique = await Technique.findOne(query);
     if (!technique) return res.status(404).json({ error: 'Technique not found' });
     res.json(technique);
   } catch (err) {
@@ -57,37 +59,35 @@ router.patch('/:id/targets/:hostname', validateUpdateTargetStatus, async (req, r
 
   try {
     const { id, hostname } = req.params;
-    const { status, operationId, abilityId, result, evidence } = req.body;
+    const { status, tacticId, operationId, abilityId, result, evidence } = req.body;
 
-    // Try to update existing target entry
-    let technique = await Technique.findOneAndUpdate(
-      { techniqueId: id, 'targets.hostname': hostname },
-      {
-        $set: {
-          'targets.$.status': status,
-          'targets.$.timestamp': new Date(),
-          ...(operationId && { 'targets.$.operationId': operationId }),
-          ...(abilityId && { 'targets.$.abilityId': abilityId }),
-          ...(result && { 'targets.$.result': result }),
-          ...(evidence && { 'targets.$.evidence': evidence }),
-        },
-      },
-      { new: true }
+    const baseFilter = { techniqueId: id, ...(tacticId ? { tacticId } : {}) };
+    const setPayload = {
+      'targets.$.status': status,
+      'targets.$.timestamp': new Date(),
+      ...(operationId && { 'targets.$.operationId': operationId }),
+      ...(abilityId && { 'targets.$.abilityId': abilityId }),
+      ...(result && { 'targets.$.result': result }),
+      ...(evidence && { 'targets.$.evidence': evidence }),
+    };
+
+    const updateRes = await Technique.updateMany(
+      { ...baseFilter, 'targets.hostname': hostname },
+      { $set: setPayload }
     );
 
-    // If target doesn't exist yet, push a new entry
-    if (!technique) {
-      technique = await Technique.findOneAndUpdate(
-        { techniqueId: id },
+    if (updateRes.matchedCount === 0) {
+      await Technique.updateMany(
+        { ...baseFilter, 'targets.hostname': { $ne: hostname } },
         {
           $push: {
             targets: { hostname, status, operationId, abilityId, result, evidence, timestamp: new Date() },
           },
-        },
-        { new: true }
+        }
       );
     }
 
+    const technique = await Technique.findOne(baseFilter);
     if (!technique) return res.status(404).json({ error: 'Technique not found' });
     res.json(technique);
   } catch (err) {

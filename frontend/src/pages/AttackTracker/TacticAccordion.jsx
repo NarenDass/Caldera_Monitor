@@ -36,7 +36,7 @@ export default function TacticAccordion({ tactic, targets, onUpdate }) {
       {open && (
         <div>
           {tactic.techniques.map(tech => (
-            <TechniqueRow key={tech.techniqueId} technique={tech} targets={targets} onUpdate={onUpdate} />
+            <TechniqueRow key={`${tactic.id}-${tech.techniqueId}`} technique={tech} targets={targets} onUpdate={onUpdate} />
           ))}
         </div>
       )}

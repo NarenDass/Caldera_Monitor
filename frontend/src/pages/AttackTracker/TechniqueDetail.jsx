@@ -16,7 +16,7 @@ export default function TechniqueDetail({ technique, targets, onClose, onUpdate 
     setUpdating(hostname)
     setError(null)
     try {
-      await updateTargetStatus(technique.techniqueId, hostname, { status: newStatus })
+      await updateTargetStatus(technique.techniqueId, hostname, { status: newStatus, tacticId: technique.tacticId })
       onUpdate?.()
     } catch (e) {
       setError(`Failed to update ${hostname}: ${e.message}`)

@@ -81,7 +81,7 @@ socketHandler(io);
 setIo(io);
 setIngestorIo(io);
 
-// Seed & sync techniques from JSON file (migrates Defense Evasion -> Stealth + Defense Impairment without losing target statuses)
+// Seed & sync full 15-tactic Enterprise matrix from JSON (supports multi-tactic techniques via tacticId+techniqueId)
 async function seedTechniques() {
   const dataPath = path.join(__dirname, 'data', 'attack_techniques.json');
   if (!fs.existsSync(dataPath)) {
@@ -89,47 +89,63 @@ async function seedTechniques() {
     return;
   }
 
+  // Drop legacy single-field unique index on techniqueId so multi-tactic techniques can coexist
+  await Technique.collection.dropIndex('techniqueId_1').catch(() => {});
+  await Technique.syncIndexes().catch(() => {});
+
   const data = JSON.parse(fs.readFileSync(dataPath, 'utf8'));
   const DEFAULT_TARGETS = [
     { hostname: 'ubuntu', name: 'Ubuntu VM', container: '' },
     { hostname: 'Windows11', name: 'Windows 11 VM', container: '' },
   ];
 
-  // Ensure existing TA0005 records reflect the updated Stealth name
-  await Technique.updateMany(
-    { tacticId: 'TA0005', tacticName: { $ne: 'Stealth' } },
-    { $set: { tacticName: 'Stealth' } }
-  );
+  // Preserve any existing target progress per techniqueId before syncing matrix positions
+  const existingDocs = await Technique.find().lean();
+  const savedTargetsByTech = new Map();
+  for (const doc of existingDocs) {
+    if (doc.targets && doc.targets.length > 0 && !savedTargetsByTech.has(doc.techniqueId)) {
+      const hasProgress = doc.targets.some((t) => t.status && t.status !== 'not_started');
+      if (hasProgress) savedTargetsByTech.set(doc.techniqueId, doc.targets);
+    }
+  }
 
+  const validPairs = new Set();
   let inserted = 0;
   let updated = 0;
+
   for (const tactic of (data.tactics || [])) {
-    for (const tech of (tactic.techniques || [])) {
+    for (let idx = 0; idx < (tactic.techniques || []).length; idx++) {
+      const tech = tactic.techniques[idx];
+      const matrixOrder = tech.order !== undefined ? tech.order : idx;
+      validPairs.add(`${tactic.id}::${tech.id}`);
+
       try {
         const subTechniques = (tech.sub_techniques || []).map((s) => ({
           id: s.id, name: s.name, description: s.description || '',
         }));
 
-        const existing = await Technique.findOne({ techniqueId: tech.id });
+        const existing = await Technique.findOne({ tacticId: tactic.id, techniqueId: tech.id });
         if (!existing) {
+          const initialTargets = savedTargetsByTech.get(tech.id) || DEFAULT_TARGETS.map((t) => ({ ...t, status: 'not_started' }));
           await Technique.create({
             techniqueId: tech.id,
             tacticId: tactic.id,
             tacticName: tactic.name,
+            matrixOrder,
             name: tech.name,
             description: tech.description,
             platforms: tech.platforms || [],
             subTechniques,
-            targets: DEFAULT_TARGETS.map((t) => ({ ...t, status: 'not_started' })),
+            targets: initialTargets,
           });
           inserted++;
-        } else if (existing.tacticId !== tactic.id || existing.tacticName !== tactic.name) {
+        } else {
           await Technique.updateOne(
             { _id: existing._id },
             {
               $set: {
-                tacticId: tactic.id,
                 tacticName: tactic.name,
+                matrixOrder,
                 name: tech.name,
                 description: tech.description,
                 platforms: tech.platforms || [],
@@ -140,11 +156,20 @@ async function seedTechniques() {
           updated++;
         }
       } catch (e) {
-        if (e.code !== 11000) console.error('[seed] Error syncing', tech.id, e.message);
+        if (e.code !== 11000) console.error('[seed] Error syncing', tactic.id, tech.id, e.message);
       }
     }
   }
-  console.log(`[seed] Technique sync complete (inserted: ${inserted}, migrated: ${updated})`);
+
+  // Remove stale tactic+technique documents no longer present in the matrix
+  const staleIds = existingDocs
+    .filter((d) => !validPairs.has(`${d.tacticId}::${d.techniqueId}`))
+    .map((d) => d._id);
+  if (staleIds.length > 0) {
+    await Technique.deleteMany({ _id: { $in: staleIds } });
+  }
+
+  console.log(`[seed] Matrix sync complete (inserted: ${inserted}, updated: ${updated}, pruned: ${staleIds.length})`);
 }
 
 // Register default targets from active CALDERA agents

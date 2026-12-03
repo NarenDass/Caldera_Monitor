@@ -55,12 +55,16 @@ export default function AttackTracker() {
     return unsub
   }, [on, refetch])
 
-  // Group techniques by tactic and sort alphabetically by technique name (matching ATT&CK Matrix)
+  // Group techniques by tactic and keep exact ATT&CK Matrix order (matrixOrder -> name)
   const byTactic = TACTICS.map(t => ({
     ...t,
     techniques: techniques
       .filter(tech => tech.tacticId === t.id)
-      .sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')))
+      .sort((a, b) => {
+        const orderDiff = (a.matrixOrder ?? 9999) - (b.matrixOrder ?? 9999)
+        if (orderDiff !== 0) return orderDiff
+        return String(a.name || '').localeCompare(String(b.name || ''))
+      })
   }))
 
   return (
