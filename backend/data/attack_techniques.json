@@ -538,7 +538,7 @@
     },
     {
       "id": "TA0005",
-      "name": "Defense Evasion",
+      "name": "Stealth",
       "techniques": [
         {
           "id": "T1070",
@@ -576,31 +576,6 @@
           "sub_techniques": []
         },
         {
-          "id": "T1222",
-          "name": "File and Directory Permissions Modification",
-          "description": "Adversaries may modify file or directory permissions/attributes to evade access control lists (ACLs) and access protected files.",
-          "platforms": ["Linux", "Windows", "macOS"],
-          "sub_techniques": [
-            {"id": "T1222.001", "name": "Windows File and Directory Permissions Modification", "description": "Adversaries may modify file or directory permissions/attributes to evade access control lists (ACLs) on Windows."},
-            {"id": "T1222.002", "name": "Linux and Mac File and Directory Permissions Modification", "description": "Adversaries may modify file or directory permissions/attributes to evade access control lists (ACLs) on Linux and macOS."}
-          ]
-        },
-        {
-          "id": "T1562",
-          "name": "Impair Defenses",
-          "description": "Adversaries may maliciously modify components of a victim environment in order to hinder or disable defensive mechanisms.",
-          "platforms": ["Linux", "Windows", "macOS", "Containers", "Network", "IaaS"],
-          "sub_techniques": [
-            {"id": "T1562.001", "name": "Disable or Modify Tools", "description": "Adversaries may modify and/or disable security tools to avoid possible detection of their malware/tools and activities."},
-            {"id": "T1562.002", "name": "Disable Windows Event Logging", "description": "Adversaries may disable Windows event logging to limit data that can be leveraged for detections and audits."},
-            {"id": "T1562.003", "name": "Impair Command History Logging", "description": "Adversaries may impair command history logging to hide commands they run on a compromised system."},
-            {"id": "T1562.004", "name": "Disable or Modify System Firewall", "description": "Adversaries may disable or modify system firewalls in order to bypass controls limiting network usage."},
-            {"id": "T1562.006", "name": "Indicator Blocking", "description": "An adversary may attempt to block indicators or events typically captured by sensors from being gathered and analyzed."},
-            {"id": "T1562.007", "name": "Disable or Modify Cloud Firewall", "description": "Adversaries may disable or modify a firewall within a cloud environment."},
-            {"id": "T1562.008", "name": "Disable Cloud Logs", "description": "An adversary may disable cloud logging capabilities and integrations to limit what data is collected on their activities."}
-          ]
-        },
-        {
           "id": "T1218",
           "name": "System Binary Proxy Execution",
           "description": "Adversaries may bypass process and/or signature-based defenses by proxying execution of malicious content with signed, or otherwise trusted, binaries.",
@@ -630,10 +605,103 @@
           ]
         },
         {
-          "id": "T1055",
-          "name": "Process Injection",
-          "description": "Adversaries may inject code into processes in order to evade process-based defenses as well as possibly elevate privileges.",
+          "id": "T1564",
+          "name": "Hide Artifacts",
+          "description": "Adversaries may attempt to hide artifacts associated with their behaviors to evade detection.",
+          "platforms": ["Linux", "Windows", "macOS", "Containers"],
+          "sub_techniques": [
+            {"id": "T1564.001", "name": "Hidden Files and Directories", "description": "Adversaries may set files and directories to be hidden to evade detection mechanisms."},
+            {"id": "T1564.003", "name": "Hidden Window", "description": "Adversaries may use hidden windows to conceal malicious activity from the plain sight of users."}
+          ]
+        },
+        {
+          "id": "T1202",
+          "name": "Indirect Command Execution",
+          "description": "Adversaries may abuse utilities that allow for command execution to bypass security restrictions that limit the use of command-line interpreters.",
+          "platforms": ["Windows"],
+          "sub_techniques": []
+        },
+        {
+          "id": "T1497",
+          "name": "Virtualization/Sandbox Evasion",
+          "description": "Adversaries may employ various means to detect and avoid virtualization and analysis environments.",
           "platforms": ["Linux", "Windows", "macOS"],
+          "sub_techniques": [
+            {"id": "T1497.001", "name": "System Checks", "description": "Adversaries may employ various system checks to detect and avoid virtualization and analysis environments."},
+            {"id": "T1497.003", "name": "Time Based Evasion", "description": "Adversaries may employ various time-based methods to detect and avoid virtualization and analysis environments."}
+          ]
+        }
+      ]
+    },
+    {
+      "id": "TA0112",
+      "name": "Defense Impairment",
+      "techniques": [
+        {
+          "id": "T1562",
+          "name": "Impair Defenses",
+          "description": "Adversaries may maliciously modify components of a victim environment in order to hinder or disable defensive mechanisms.",
+          "platforms": ["Linux", "Windows", "macOS", "Containers", "Network", "IaaS"],
+          "sub_techniques": [
+            {"id": "T1562.001", "name": "Disable or Modify Tools", "description": "Adversaries may modify and/or disable security tools to avoid possible detection of their malware/tools and activities."},
+            {"id": "T1562.002", "name": "Disable Windows Event Logging", "description": "Adversaries may disable Windows event logging to limit data that can be leveraged for detections and audits."},
+            {"id": "T1562.003", "name": "Prevent Command History Logging", "description": "Adversaries may impair command history logging to hide commands they run on a compromised system."},
+            {"id": "T1562.004", "name": "Disable or Modify System Firewall", "description": "Adversaries may disable or modify system firewalls in order to bypass controls limiting network usage."},
+            {"id": "T1562.006", "name": "Indicator Blocking", "description": "An adversary may attempt to block indicators or events typically captured by sensors from being gathered and analyzed."},
+            {"id": "T1562.009", "name": "Safe Mode Boot", "description": "Adversaries may abuse Windows Safe Mode to disable endpoint defenses that may not start with limited drivers and services."},
+            {"id": "T1562.010", "name": "Downgrade Attack", "description": "Adversaries may downgrade software or protocols to bypass security controls or logging."}
+          ]
+        },
+        {
+          "id": "T1222",
+          "name": "File and Directory Permissions Modification",
+          "description": "Adversaries may modify file or directory permissions/attributes to evade access control lists (ACLs) and access protected files.",
+          "platforms": ["Linux", "Windows", "macOS"],
+          "sub_techniques": [
+            {"id": "T1222.001", "name": "Windows File and Directory Permissions Modification", "description": "Adversaries may modify file or directory permissions/attributes to evade access control lists (ACLs) on Windows."},
+            {"id": "T1222.002", "name": "Linux and Mac File and Directory Permissions Modification", "description": "Adversaries may modify file or directory permissions/attributes to evade access control lists (ACLs) on Linux and macOS."}
+          ]
+        },
+        {
+          "id": "T1112",
+          "name": "Modify Registry",
+          "description": "Adversaries may interact with the Windows Registry to hide configuration information within Registry keys, remove information as part of cleaning up, or as part of other techniques to persist or impair defenses.",
+          "platforms": ["Windows"],
+          "sub_techniques": []
+        },
+        {
+          "id": "T1556",
+          "name": "Modify Authentication Process",
+          "description": "Adversaries may modify authentication mechanisms and processes to access user credentials or enable otherwise unwarranted access to accounts.",
+          "platforms": ["Linux", "Windows", "macOS"],
+          "sub_techniques": []
+        },
+        {
+          "id": "T1553",
+          "name": "Subvert Trust Controls",
+          "description": "Adversaries may undermine security controls that will either warn users of untrusted activity or prevent execution of untrusted programs.",
+          "platforms": ["Linux", "Windows", "macOS"],
+          "sub_techniques": []
+        },
+        {
+          "id": "T1211",
+          "name": "Exploitation for Defense Impairment",
+          "description": "Adversaries may exploit a system or application vulnerability to bypass or impair security features.",
+          "platforms": ["Linux", "Windows", "macOS"],
+          "sub_techniques": []
+        },
+        {
+          "id": "T1600",
+          "name": "Weaken Encryption",
+          "description": "Adversaries may compromise a network device's encryption capability in order to bypass encryption that would otherwise protect data.",
+          "platforms": ["Linux", "Windows", "Network"],
+          "sub_techniques": []
+        },
+        {
+          "id": "T1601",
+          "name": "Modify System Image",
+          "description": "Adversaries may make changes to the operating system of embedded or network devices to weaken defenses.",
+          "platforms": ["Linux", "Network"],
           "sub_techniques": []
         }
       ]

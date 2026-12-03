@@ -3,6 +3,7 @@ const router = express.Router();
 const { validationResult } = require('express-validator');
 const { validateUpdateTargetStatus } = require('../middleware/validation');
 const Technique = require('../models/Technique');
+const { getTacticRank } = require('../utils/tactics');
 
 // GET /api/techniques
 router.get('/', async (req, res) => {
@@ -24,7 +25,12 @@ router.get('/', async (req, res) => {
       filter['targets.hostname'] = hostname;
     }
 
-    const techniques = await Technique.find(filter).sort({ tacticId: 1, techniqueId: 1 });
+    const techniques = await Technique.find(filter).sort({ techniqueId: 1 });
+    techniques.sort((a, b) => {
+      const diff = getTacticRank(a.tacticId) - getTacticRank(b.tacticId);
+      if (diff !== 0) return diff;
+      return String(a.techniqueId).localeCompare(String(b.techniqueId));
+    });
     res.json({ count: techniques.length, techniques });
   } catch (err) {
     res.status(500).json({ error: err.message });

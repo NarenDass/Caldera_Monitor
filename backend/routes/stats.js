@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const Technique = require('../models/Technique');
 const Target = require('../models/Target');
+const { getTacticRank } = require('../utils/tactics');
 
 // GET /api/stats
 router.get('/', async (req, res) => {
@@ -72,7 +73,11 @@ router.get('/', async (req, res) => {
       if (isSuccess) tacticMap[tacticId].successful++;
     }
 
-    const tacticCoverage = Object.values(tacticMap).map((data) => ({
+    const orderedTactics = Object.values(tacticMap).sort(
+      (a, b) => getTacticRank(a.tacticId) - getTacticRank(b.tacticId)
+    );
+
+    const tacticCoverage = orderedTactics.map((data) => ({
       tactic: data.tacticName,
       tacticId: data.tacticId,
       total: data.total,
@@ -81,7 +86,7 @@ router.get('/', async (req, res) => {
       percentage: data.total > 0 ? Math.round((data.successful / data.total) * 100) : 0,
     }));
 
-    const byTactic = Object.values(tacticMap).map((data) => ({
+    const byTactic = orderedTactics.map((data) => ({
       name: data.tacticName,
       tacticName: data.tacticName,
       tacticId: data.tacticId,

@@ -6,6 +6,7 @@ const DatasetSession = require('../models/DatasetSession');
 const calderaService = require('./calderaService');
 const { decodeBase64Safe, buildPawMap } = require('./attackCorrelator');
 const { DATASET_BASE } = require('../utils/pathGuard');
+const { getTacticRank } = require('../utils/tactics');
 
 const CSV_COLUMNS = [
   'timestamp', 'hostname', 'operating_system', 'label', 'sessionId', 'operationId',
@@ -98,6 +99,10 @@ async function getOperationBreakdown(operationId) {
       logCount: matchedLogs.length,
       logs: matchedLogs,
     };
+  }).sort((a, b) => {
+    const rankDiff = getTacticRank(a.tactic) - getTacticRank(b.tactic);
+    if (rankDiff !== 0) return rankDiff;
+    return new Date(a.collectTime || 0) - new Date(b.collectTime || 0);
   });
 
   // Also include any attack logs manually/directly tagged without a live CALDERA link

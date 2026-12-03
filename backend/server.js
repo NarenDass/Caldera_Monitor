@@ -81,14 +81,8 @@ socketHandler(io);
 setIo(io);
 setIngestorIo(io);
 
-// Seed techniques from JSON file
+// Seed & sync techniques from JSON file (migrates Defense Evasion -> Stealth + Defense Impairment without losing target statuses)
 async function seedTechniques() {
-  const count = await Technique.countDocuments();
-  if (count > 0) {
-    console.log(`[seed] ${count} techniques already in DB, skipping seed`);
-    return;
-  }
-
   const dataPath = path.join(__dirname, 'data', 'attack_techniques.json');
   if (!fs.existsSync(dataPath)) {
     console.warn('[seed] attack_techniques.json not found, skipping');
@@ -101,29 +95,56 @@ async function seedTechniques() {
     { hostname: 'Windows11', name: 'Windows 11 VM', container: '' },
   ];
 
+  // Ensure existing TA0005 records reflect the updated Stealth name
+  await Technique.updateMany(
+    { tacticId: 'TA0005', tacticName: { $ne: 'Stealth' } },
+    { $set: { tacticName: 'Stealth' } }
+  );
+
   let inserted = 0;
+  let updated = 0;
   for (const tactic of (data.tactics || [])) {
     for (const tech of (tactic.techniques || [])) {
       try {
-        await Technique.create({
-          techniqueId: tech.id,
-          tacticId: tactic.id,
-          tacticName: tactic.name,
-          name: tech.name,
-          description: tech.description,
-          platforms: tech.platforms || [],
-          subTechniques: (tech.sub_techniques || []).map((s) => ({
-            id: s.id, name: s.name, description: s.description || '',
-          })),
-          targets: DEFAULT_TARGETS.map((t) => ({ ...t, status: 'not_started' })),
-        });
-        inserted++;
+        const subTechniques = (tech.sub_techniques || []).map((s) => ({
+          id: s.id, name: s.name, description: s.description || '',
+        }));
+
+        const existing = await Technique.findOne({ techniqueId: tech.id });
+        if (!existing) {
+          await Technique.create({
+            techniqueId: tech.id,
+            tacticId: tactic.id,
+            tacticName: tactic.name,
+            name: tech.name,
+            description: tech.description,
+            platforms: tech.platforms || [],
+            subTechniques,
+            targets: DEFAULT_TARGETS.map((t) => ({ ...t, status: 'not_started' })),
+          });
+          inserted++;
+        } else if (existing.tacticId !== tactic.id || existing.tacticName !== tactic.name) {
+          await Technique.updateOne(
+            { _id: existing._id },
+            {
+              $set: {
+                tacticId: tactic.id,
+                tacticName: tactic.name,
+                name: tech.name,
+                description: tech.description,
+                platforms: tech.platforms || [],
+                subTechniques,
+              },
+            }
+          );
+          updated++;
+        }
       } catch (e) {
-        if (e.code !== 11000) console.error('[seed] Error inserting', tech.id, e.message);
+        if (e.code !== 11000) console.error('[seed] Error syncing', tech.id, e.message);
       }
     }
   }
-  console.log(`[seed] Inserted ${inserted} techniques`);
+  console.log(`[seed] Technique sync complete (inserted: ${inserted}, migrated: ${updated})`);
 }
 
 // Register default targets from active CALDERA agents

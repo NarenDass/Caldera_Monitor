@@ -50,10 +50,10 @@ export default function CoverageStats({ stats }) {
       {tacticData.length > 0 && (
         <div>
           <div className="text-xs text-gray-500 uppercase font-semibold mb-2">Coverage by Tactic</div>
-          <ResponsiveContainer width="100%" height={160}>
-            <BarChart data={tacticData} layout="vertical" margin={{ left: 100, right: 20, top: 0, bottom: 0 }}>
+          <ResponsiveContainer width="100%" height={280}>
+            <BarChart data={tacticData} layout="vertical" margin={{ left: 120, right: 20, top: 0, bottom: 0 }}>
               <XAxis type="number" domain={[0, 100]} tick={{ fill: '#6b7280', fontSize: 10 }} tickFormatter={v => `${v}%`} />
-              <YAxis type="category" dataKey="name" tick={{ fill: '#9ca3af', fontSize: 10 }} width={95} />
+              <YAxis type="category" dataKey="name" tick={{ fill: '#9ca3af', fontSize: 10 }} width={120} />
               <Tooltip
                 formatter={(v, n, p) => [`${p.payload.successful}/${p.payload.total} (${v}%)`, 'Coverage']}
                 contentStyle={{ background: '#1a1f2e', border: '1px solid #374151', fontSize: 11 }}
