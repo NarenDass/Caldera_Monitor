@@ -25,10 +25,12 @@ router.get('/', async (req, res) => {
       filter['targets.hostname'] = hostname;
     }
 
-    const techniques = await Technique.find(filter).sort({ techniqueId: 1 });
+    const techniques = await Technique.find(filter).sort({ name: 1, techniqueId: 1 });
     techniques.sort((a, b) => {
       const diff = getTacticRank(a.tacticId) - getTacticRank(b.tacticId);
       if (diff !== 0) return diff;
+      const nameDiff = String(a.name || '').localeCompare(String(b.name || ''));
+      if (nameDiff !== 0) return nameDiff;
       return String(a.techniqueId).localeCompare(String(b.techniqueId));
     });
     res.json({ count: techniques.length, techniques });
